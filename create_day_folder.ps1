@@ -3,13 +3,13 @@ param(
     [Int32]$day = (Get-Date).Day,
     [Switch]$cpp = $false
 )
-$dir_name = $year.ToString() + "\\Day" + $day.ToString()
+$dir_name = "Day" + $day.ToString()
 if (Test-Path $dir_name) {
     Write-Host "Directory already exists"
-    exit 1
+} else {
+    New-Item -Path $year.ToString() -ItemType "directory" -Name $dir_name
 }
-mkdir $dir_name
-Set-Location $dir_name
+Set-Location "$year/$dir_name"
 New-Item -Path . -Name "sample_data.txt" -ItemType "file"
 New-Item -Path . -Name "data.txt" -ItemType "file"
 New-Item -Path . -Name "main.py" -ItemType "file"
