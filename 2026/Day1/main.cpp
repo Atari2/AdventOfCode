@@ -5,7 +5,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include <cstdio>
 #include <unordered_map>
 #include <numeric>
 #include <print>
