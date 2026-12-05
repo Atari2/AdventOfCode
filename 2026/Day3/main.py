@@ -1,8 +1,10 @@
+from collections import defaultdict
+
 import numpy
 import math
 import itertools
 
-SAMPLE_DATA: bool = True
+SAMPLE_DATA: bool = False
 if SAMPLE_DATA:
     filename = "sample_data.txt"
 else:
@@ -54,20 +56,24 @@ def check_patt(a, b, c, d1, d2, d3) -> int:
         return numpy.isclose(dist_ab, d1) and numpy.isclose(dist_bc, d2)
     return 0
 
+# compute squared distance to avoid floating point inaccuracies and operations
+def ds(p1: tuple[int, int], p2: tuple[int, int]) -> int:
+    return (p1[0] - p2[0])**2 + (p1[1] - p2[1])**2
 
 def find_squares(matrix):
     sq = 0
-    positions = numpy.argwhere(matrix == 1)
+    positions = set(tuple(p) for p in numpy.argwhere(matrix == 1))
     for p in positions:
-        distances = [(o, numpy.linalg.norm(o - p)) for o in positions if not numpy.array_equal(o, p)]
-        for comb in itertools.combinations(distances, 3):
-            print(comb)
-            (a, d1), (b, d2), (c, d3) = sorted(comb, key=lambda x: x[1])
-            if check_patt(a, b, c, d1, d2, d3):
-                sq += 1
-    return sq // 4
-
-        
+        by_dist = defaultdict(list)
+        for o in positions:
+            if o != p:
+                by_dist[ds(o, p)].append(o)
+        for d2, same in by_dist.items():
+            for a, b in itertools.combinations(same, 2):
+                if ds(a, b) == 2 * d2:
+                    if (a[0] + b[0] - p[0], a[1] + b[1] - p[1]) in positions:
+                        sq += 1
+    return sq // 4     
 
 print(p1(data))
 print(find_squares(data))

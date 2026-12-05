@@ -4,19 +4,18 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include <unordered_map>
 #include <numeric>
 #include <print>
-#include <cmath>
-#include <generator>
 #include <tuple>
-#include <thread>
+#include <unordered_map>
+#include <unordered_set>
+#include <generator>
 
 namespace r = std::ranges;
 namespace v = std::ranges::views;
 using namespace std::string_view_literals;
 
-constexpr bool SAMPLE_DATA = true;
+constexpr bool SAMPLE_DATA = false;
 
 std::vector<std::string> read_file(std::string_view filename) {
     std::ifstream file(filename.data());
@@ -29,17 +28,15 @@ std::vector<std::string> read_file(std::string_view filename) {
 }
 
 using pi = std::pair<int, int>;
-using dp = std::pair<pi, float>;
-using tp = std::array<dp, 3>;
 
-std::generator<tp> combinations(const std::vector<std::pair<pi, float>>& pool) {
+std::generator<std::pair<pi, pi>> combinations(const std::vector<pi>& pool) {
     int n = pool.size();
-    constexpr size_t r = 3;
+    constexpr size_t r = 2;
     if (r > n) {
         co_return ;
     }
-    std::array<int, 3> indices{0, 1, 2};
-    co_yield tp{pool[0], pool[1], pool[2]};
+    std::array<int, 2> indices{0, 1};
+    co_yield {pool[0], pool[1]};
     while (true) {
         bool finished = true;
         int i = r - 1;
@@ -54,67 +51,92 @@ std::generator<tp> combinations(const std::vector<std::pair<pi, float>>& pool) {
         for (int j = i + 1; j < r; j++) {
             indices[j] = indices[j - 1] + 1;
         }
-        co_yield tp{pool[indices[0]], pool[indices[1]], pool[indices[2]]};
+        co_yield {pool[indices[0]], pool[indices[1]]};
     }
 
 }
 
-bool isclose(float a, float b) {
-    constexpr auto rtol = 1e-05;
-    constexpr auto atol = 1e-08;
-    return std::abs(a - b) <= (atol + rtol * std::abs(b));
-}
-const float cn = M_SQRT2;
-float norm(pi p1, pi p2) {
-    pi dist{std::abs(p1.first - p2.first), std::abs(p1.second - p2.second)};
-    return std::sqrt(float(dist.first * dist.first) + float(dist.second * dist.second));
-}
-bool check_patt(pi a, pi b, pi c, float d1, float d2, float d3) {
-    if (isclose(d1, d2) && isclose(d3, d1*cn)) {
-        auto dist_ab = norm(a, c);
-        auto dist_bc = norm(b, c);
-        return isclose(dist_ab, d1) && isclose(dist_bc, d2);
-    }
-    return false;
+auto ds(std::pair<int, int> p1, std::pair<int, int> p2) {
+    auto d1 = p1.first - p2.first;
+    auto d2 = p1.second - p2.second;
+    return d1*d1 +  d2*d2;
 }
 
+namespace std {
+    template <>
+    struct hash<pi> {
+        constexpr size_t operator()(const pi& p) const noexcept {
+            return ((size_t)p.first << 32) | p.second;
+        }
+    };
 
+}
 
 auto find_squares(const std::vector<std::string>& matrix) {
-    std::atomic_size_t sq = 0;
-    std::vector<std::pair<int, int>> positions{};
+    std::size_t sq = 0;
+    std::unordered_set<pi> positions{};
     for (const auto& [i, v] : matrix | v::enumerate) {
         for (auto [j, c] : v | v::enumerate) {
             if (c == '#') {
-                positions.emplace_back(i, j);
+                positions.insert(pi{static_cast<int>(i), static_cast<int>(j)});
+            }
+        }
+    }
+    
+    for (const auto& p : positions) {
+        std::unordered_map<int, std::vector<pi>> by_dist{};
+        for (const auto& o : positions) {
+            if (o != p) {
+                by_dist[ds(o, p)].push_back(o);
+            }
+        }
+        for (const auto& [d2, same] : by_dist) {
+            for (const auto& [a, b] : combinations(same)) {
+                if (ds(a, b) == 2*d2) {
+                    pi v{a.first + b.first - p.first, a.second + b.second - p.second};
+                    if (positions.contains(v)) {
+                        sq ++;
+                    }
+                }
             }
         }
     }
 
-    for (const auto& [i, p] : positions | v::enumerate) {
-        std::vector<std::pair<pi, float>> distances{};
-        for (const auto& o : positions) {
-            if (o != p) {
-                distances.emplace_back(o, norm(o, p));
+    return sq / 4;
+}
+
+auto find_with_delta(const std::vector<std::string>& matrix, size_t i, size_t j) {
+    auto delta = 1;
+    auto squares = 0;
+    while (true) {
+        try {
+            auto h = matrix.at(i + delta).at(j);
+            auto v = matrix.at(i).at(j + delta);
+            auto d = matrix.at(i + delta).at(j + delta);
+            if (h == '#' && v == '#' && d == '#') {
+                squares ++;
             }
+        } catch (const std::out_of_range&) {
+            break;
         }
-        for (auto comb : combinations(distances)) {
-            std::sort(comb.begin(), comb.end(), [](const auto& lhs, const auto& rhs) {
-                return lhs.second < rhs.second;
-            });
-            const auto& [ad1, bd2, cd3] = comb;
-            const auto& [a, d1] = ad1;
-            const auto& [b, d2] = bd2;
-            const auto& [c, d3] = cd3;
-            if (check_patt(a, b, c, d1, d2, d3)) {
-                sq += 1;
+        delta += 1;
+    }
+    return squares;
+}
+
+auto p1(const std::vector<std::string>& data) {
+    int squares = 0;
+    for (const auto& [i, row] : data | v::enumerate) {
+        for (const auto& [j, cell] : row | v::enumerate) {
+            if (cell == '#') {
+                squares += find_with_delta(data, i, j);
             }
         }
     }
-    return sq / 4;
+    return squares;
 }
 
 int main() {
     auto lines = read_file(SAMPLE_DATA ? "sample_data.txt"sv : "data.txt"sv);
-    std::println("{}", find_squares(lines));
+    std::println("{} {}", p1(lines), find_squares(lines));
 }
