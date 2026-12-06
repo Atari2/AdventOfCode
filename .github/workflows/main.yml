@@ -8,7 +8,7 @@ jobs:
     
     strategy:
       matrix:
-        os: [ windows-2022 ]
+        os: [ windows-2025 ]
         platform: [ x64 ]
     
     steps:
@@ -35,3 +35,7 @@ jobs:
     - name: Run solutions for AoC 2025
       shell: pwsh
       run: ${{ github.workspace }}\run_all.ps1 -year 2025
+
+    - name: Run solutions for AoC 2026
+      shell: pwsh
+      run: ${{ github.workspace }}\run_all.ps1 -year 2026
